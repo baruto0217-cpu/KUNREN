@@ -32,6 +32,8 @@ button:active{opacity:0.7;}
 .hbtn-ghost{background:rgba(255,255,255,0.12);}
 .hbtn-blue{background:#2563eb;}
 .hbtn-green{background:#059669;}
+.hbtn-purple{background:#7c3aed;}
+#real-note{padding:5px 12px;font-size:11px;color:#92400e;background:#fffbeb;border-bottom:1px solid #fde68a;flex-shrink:0;line-height:1.5;}
 .hdiv{width:1px;height:18px;background:#334155;}
 #tabs{display:flex;padding:0 10px;background:#1e293b;}
 .tab-btn{display:flex;align-items:center;gap:5px;padding:7px 14px;font-size:11px;font-weight:700;background:transparent;border:none;border-bottom:2px solid transparent;color:#94a3b8;cursor:pointer;white-space:nowrap;}
@@ -207,6 +209,7 @@ svg{flex-shrink:0;}
         <button class="hbtn hbtn-ghost" onclick="openRecModal()"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>記録一覧</button>
         <div class="hdiv"></div>
         <button class="hbtn hbtn-green" onclick="exportPDF()"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>PDF出力(要通信)</button>
+        <button class="hbtn hbtn-purple" onclick="exportCasePDF()" title="症例と経過だけ（評価は入れない）">指導者用PDF</button>
         <button class="hbtn hbtn-ghost" onclick="resetAll()"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>リセット</button>
       </div>
     </div>
@@ -229,6 +232,7 @@ svg{flex-shrink:0;}
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
           活動記録・傷病者情報
         </div>
+        <div id="real-note">訓練用の症例です。実際の傷病者の情報（氏名・住所など）は入れないでください。</div>
         <!-- 上部固定 -->
         <div id="top-fixed">
           <div class="fl"><div class="fl-lbl">指令内容</div><input class="fi" id="f-dispatch" type="text"></div>
@@ -404,6 +408,7 @@ let S={
   time:0,running:false,metro:false,bpm:110,
   cvUrl:null  // 手書きメモは2026-11-05に廃止（古い記録のデータは読み込まない）
 };
+let curRecName='';
 let timerInt=null,metroInt=null,audioCtx=null,cfCb=null,prCb=null,drawingActive=false;
 
 /* ── localStorage ── */
@@ -655,6 +660,7 @@ function saveRecord(){
         ev:Object.assign({},S.ev),time:S.time,
         device:deviceId(),sent:false
       };
+      curRecName=name||'';
       saveSavedToLS([entry,...loadSaved()]);
       if(!SHARE_URL){showAlert('この端末に記録を保存しました。');return;}
       if(!navigator.onLine){showAlert('この端末に保存しました。電波が戻ったら「みんなの記録」へ送ります。');return;}
@@ -669,6 +675,7 @@ function saveRecord(){
 function applyRecord(r){
   try{
     if(r.rec) setFormData(r.rec);
+    curRecName=r.name||'';
     const IC=[{id:'cp',title:'接触前',items:[]},{id:'c1',title:'1ピリオド',items:[]},
       {id:'c2',title:'2ピリオド',items:[]},{id:'c3',title:'3ピリオド',items:[]},
       {id:'c4',title:'4ピリオド',items:[]},{id:'c5',title:'5ピリオド',items:[]}];
@@ -761,11 +768,15 @@ function closeModal(id){g(id).classList.add('ht');}
 
 /* ── PDF ── */
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`)){res();return;}const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+// PDFを作る部品（KUNRENでは端末に保存した vendor/ から読む）
+async function loadPdfLibs(){
+    await loadScript('../../vendor/html2canvas.min.js');
+    await loadScript('../../vendor/jspdf.umd.min.js');
+}
 async function exportPDF(){
   showAlert('PDFを作成しています...');
   try{
-    await loadScript('../../vendor/html2canvas.min.js');
-    await loadScript('../../vendor/jspdf.umd.min.js');
+    await loadPdfLibs();
   }catch{showAlert('ライブラリ読み込みに失敗しました。');return;}
   const{jsPDF}=window.jspdf;
   const fd=getFormData();
@@ -788,6 +799,52 @@ async function exportPDF(){
     pdf.save('訓練記録_'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'.pdf');
     closeModal('modal-cf');
   }catch(e){console.error(e);showAlert('PDF生成に失敗しました。');}
+  finally{document.body.removeChild(con);}
+}
+
+/* ── 指導者用PDF（症例と経過だけ。評価のチェック項目と○×は入れない） ── */
+async function exportCasePDF(){
+  showAlert('指導者用PDFを作成しています...');
+  try{
+    await loadPdfLibs();
+  }catch{showAlert('PDFを作る部品を読み込めませんでした。電波のあるところで一度アプリを開いてください。');return;}
+  const{jsPDF}=window.jspdf;
+  const fd=getFormData();
+  const title=(curRecName||fd.dispatch||'').trim()||'無題の症例';
+  const h2=s=>`<h2 style="font-size:17px;background:#f1f5f9;padding:6px 10px;margin:22px 0 10px;border-left:5px solid #7c3aed">${s}</h2>`;
+  const cell='border:1px solid #94a3b8;padding:8px 7px;font-size:15px;vertical-align:top;white-space:pre-wrap;word-break:break-all';
+  const info=[['指令内容',fd.dispatch],['年齢',fd.age],['性別',fd.sex],['目撃',fd.witness],['原因(推定)',fd.cause],['既往歴',fd.pmh],['かかりつけ',fd.hospital]];
+  const con=document.createElement('div');
+  con.style.cssText='position:absolute;left:-9999px;top:0;width:1000px;background:#fff;padding:40px 44px;font-family:-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",YuGothic,sans-serif;color:#1e293b;line-height:1.5;';
+  con.innerHTML=`<div style="background:#7c3aed;color:#fff;font-size:17px;font-weight:800;padding:8px 14px;border-radius:6px;text-align:center">指導者用（受講者には見せない）</div>`
+    +`<h1 style="font-size:26px;margin:16px 0 4px;border-bottom:2px solid #1e293b;padding-bottom:8px">${esc(title)}</h1>`
+    +`<div style="text-align:right;font-size:13px;color:#475569">CPA Training（愛知県第18版）　出力日時: ${new Date().toLocaleString()}</div>`
+    +h2('■ 症例（傷病者情報）')
+    +`<table style="width:100%;border-collapse:collapse">${info.map(([k,v])=>`<tr><th style="${cell};width:170px;background:#f8fafc;text-align:left">${k}</th><td style="${cell}">${esc(v)}</td></tr>`).join('')}</table>`
+    +h2('■ 経過（ピリオドごと）')
+    +`<table style="width:100%;border-collapse:collapse"><thead><tr>${['時期','波形','特記事項','換気','ETCO2','予想される活動'].map((h,i)=>`<th style="${cell};background:#f8fafc;width:${[11,11,24,11,11,32][i]}%">${h}</th>`).join('')}</tr></thead>`
+    +`<tbody>${fd.periods.map((p,i)=>`<tr>${[PL[i],p.rhythm,p.notes,p.vent,p.etco2,p.expectedAction].map(v=>`<td style="${cell};height:44px">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    +h2('■ メモ')
+    +`<div style="border:1px solid #94a3b8;padding:10px;white-space:pre-wrap;word-break:break-all;font-size:15px;min-height:70px">${esc(fd.freeMemo)}</div>`
+    +`<div style="margin-top:26px;font-size:13px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;padding:8px 12px;border-radius:6px">訓練用の症例です。実際の傷病者の情報は入れないでください。</div>`;
+  document.body.appendChild(con);
+  try{
+    await new Promise(r=>setTimeout(r,300));
+    const cv=await window.html2canvas(con,{scale:2,useCORS:true,logging:false});
+    const pdf=new jsPDF('p','mm','a4');
+    const pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
+    // 縦に長いときは、A4の高さごとに切って次のページへ
+    const pagePx=Math.floor(cv.width*ph/pw);
+    for(let y=0,n=0;y<cv.height;y+=pagePx,n++){
+      const h=Math.min(pagePx,cv.height-y);
+      const c=document.createElement('canvas');c.width=cv.width;c.height=h;
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,h);x.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);
+      if(n)pdf.addPage();
+      pdf.addImage(c.toDataURL('image/jpeg',0.9),'JPEG',0,0,pw,h*pw/cv.width);
+    }
+    pdf.save('指導者用_'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'.pdf');
+    closeModal('modal-cf');
+  }catch(e){console.error(e);showAlert('PDFを作れませんでした。');}
   finally{document.body.removeChild(con);}
 }
 

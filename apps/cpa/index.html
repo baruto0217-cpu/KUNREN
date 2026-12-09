@@ -105,6 +105,11 @@ button:active{opacity:0.7;}
 #metro-btn{padding:6px 12px;border-radius:7px;font-size:10px;font-weight:800;background:#1e293b;color:#64748b;border:none;cursor:pointer;font-family:inherit;}
 #metro-btn.on{background:#2563eb;color:#fff;}
 /* ラップボタン */
+#act-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:-4px 0 6px;}
+.act-btn{padding:9px 4px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;color:#1e3a8a;font-size:12px;font-weight:700;cursor:pointer;line-height:1.25;}
+.act-btn:active{background:#dbeafe;}
+.act-other{background:#f8fafc;border-color:#cbd5e1;color:#334155;}
+#act-undo{width:100%;padding:7px;background:#fff;border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:11px;font-weight:700;cursor:pointer;margin-bottom:12px;}
 #lap-btn{width:100%;padding:9px;background:#f1f5f9;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;margin-bottom:12px;}
 /* メモ */
 #memo{width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:5px 7px;font-size:13px;font-family:monospace;line-height:1.6;resize:none;outline:none;height:82px;}
@@ -282,6 +287,8 @@ svg{flex-shrink:0;}
             </div>
           </div>
           <button id="lap-btn" onclick="addLap()"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>現在の経過時間をメモに追記</button>
+          <div id="act-grid"><button class="act-btn" onclick="addAct('胸骨圧迫開始')">胸骨圧迫開始</button><button class="act-btn" onclick="addAct('気道確保（器具）')">気道確保（器具）</button><button class="act-btn" onclick="addAct('車内収容')">車内収容</button><button class="act-btn" onclick="addAct('心電図確認')">心電図確認</button><button class="act-btn" onclick="addAct('静脈路確保')">静脈路確保</button><button class="act-btn" onclick="addAct('現場出発')">現場出発</button><button class="act-btn" onclick="addAct('電気ショック')">電気ショック</button><button class="act-btn" onclick="addAct('アドレナリン')">アドレナリン</button><button class="act-btn" onclick="addAct('心拍再開')">心拍再開</button><button class="act-btn" onclick="addAct('換気開始')">換気開始</button><button class="act-btn" onclick="addAct('圧迫交代')">圧迫交代</button><button class="act-btn act-other" onclick="addActOther()">その他（入力）</button></div>
+          <button id="act-undo" onclick="undoAct()">↩ 1行取り消す（最後にボタンで入れた行）</button>
           <div class="fl"><div class="fl-lbl">フリーメモ・活動ログ</div><textarea id="memo" placeholder="タイマーの記録がここに反映されます..."></textarea></div>
           <div style="height:10px"></div>
         </div>
@@ -485,6 +492,12 @@ function toggleTimer(){
   }
 }
 function resetTimer(){clearInterval(timerInt);S.running=false;S.time=0;updateTimerDisp();const btn=g('timer-play'),svg=g('timer-icon-svg');btn.style.background='#16a34a';svg.innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>';}
+let actStack=[];
+function addAct(name){const m=g('memo');const line=fmt(S.time)+'\u3000'+name;m.value+=(m.value?'\n':'')+line;actStack.push(line);m.scrollTop=m.scrollHeight;}
+function addActOther(){showPrompt('何をしたか入力してください','',v=>{v=(v||'').trim();if(v)addAct(v);});}
+function undoAct(){const m=g('memo');const line=actStack[actStack.length-1];if(!line){showAlert('ボタンで入れた行がありません。');return;}
+  const v=m.value;if(v===line){m.value='';}else if(v.endsWith('\n'+line)){m.value=v.slice(0,-(line.length+1));}else{actStack=[];showAlert('最後の行がボタンで入れた行ではないため、取り消せません。メモ欄で直接消してください。');return;}
+  actStack.pop();}
 function addLap(){const m=g('memo');m.value+=(m.value?'\n':'')+'記録時間: '+fmt(S.time);}
 
 /* ── メトロノーム ── */

@@ -59,6 +59,28 @@ button:active{opacity:0.7;}
 /* メイン */
 #main{flex:1;min-height:0;overflow:hidden;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;}
 .panel{display:flex;flex:1;min-height:0;gap:8px;}
+#panel-t{flex-direction:column;}
+#tl-card{flex:1;min-height:0;display:flex;flex-direction:column;}
+#tl-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px;}
+#tl-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px;}
+.tl-s{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;}
+.tl-s b{display:block;font-size:10px;color:#64748b;font-weight:700;margin-bottom:2px;}
+.tl-s span{font-size:17px;font-weight:900;color:#0f172a;font-family:monospace;}
+.tl-s small{font-size:11px;color:#475569;font-weight:600;margin-left:4px;}
+#tl-tbl{width:100%;border-collapse:collapse;font-size:13px;}
+#tl-tbl th{font-size:10px;color:#64748b;text-align:left;padding:6px 8px;border-bottom:2px solid #e2e8f0;background:#f8fafc;position:sticky;top:-12px;}
+#tl-tbl td{padding:7px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top;}
+#tl-tbl td.t{font-family:monospace;font-weight:800;white-space:nowrap;color:#334155;width:1%;}
+#tl-tbl td.g{font-family:monospace;color:#475569;white-space:nowrap;width:1%;}
+#tl-tbl tr.per td{background:#ede9fe;color:#5b21b6;font-weight:900;text-align:center;letter-spacing:2px;padding:5px;}
+.tl-k{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;}
+.tl-red .tl-k{background:#dc2626;}.tl-red{color:#991b1b;font-weight:700;}
+.tl-pur .tl-k{background:#7c3aed;}.tl-pur{color:#5b21b6;font-weight:700;}
+.tl-blu .tl-k{background:#2563eb;}.tl-blu{color:#1e3a8a;font-weight:700;}
+.tl-grn .tl-k{background:#16a34a;}.tl-grn{color:#166534;font-weight:700;}
+.tl-gry .tl-k{background:#94a3b8;}
+#tl-free{margin-top:14px;font-size:12px;color:#475569;white-space:pre-wrap;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;padding:8px 10px;}
+.tl-empty{color:#94a3b8;font-size:13px;padding:20px 4px;line-height:1.8;}
 /* 資料 */
 #panel-d{flex-direction:column;background:#fff;border-radius:10px;border:1px solid #e2e8f0;overflow:hidden;}
 #sy-lock{margin:auto;max-width:340px;width:100%;padding:28px 22px;text-align:center;}
@@ -249,6 +271,7 @@ svg{flex-shrink:0;}
     <div id="tabs">
       <button class="tab-btn on" id="tab-s" onclick="switchTab('scenario')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>想定票（入力）</button>
             <button class="tab-btn" id="tab-r" onclick="switchTab('result')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>結果レポート</button>
+      <button class="tab-btn" id="tab-t" onclick="switchTab('timeline')">🕒 時系列</button>
       <button class="tab-btn" id="tab-d" onclick="switchTab('doc')">📖 資料</button>
     </div>
   </div>
@@ -340,6 +363,12 @@ svg{flex-shrink:0;}
     </div>
 
     <!-- 結果レポートパネル -->
+    <div class="panel ht" id="panel-t">
+      <div class="card" id="tl-card">
+        <div class="card-hd">🕒 時系列　受講者の行動</div>
+        <div id="tl-body"></div>
+      </div>
+    </div>
     <div class="panel ht" id="panel-d">
       <div id="sy-lock">
         <h3>📖 資料（パスワードが必要です）</h3>
@@ -510,10 +539,13 @@ function switchTab(t){
   g('panel-s').classList.toggle('ht',t!=='scenario');
   g('panel-r').classList.toggle('ht',t!=='result');
   g('panel-d').classList.toggle('ht',t!=='doc');
+  g('panel-t').classList.toggle('ht',t!=='timeline');
+  g('tab-t').classList.toggle('on',t==='timeline');
   g('tab-d').classList.toggle('on',t==='doc');
   g('tab-s').classList.toggle('on',t==='scenario');
   g('tab-r').classList.toggle('on',t==='result');
   if(t==='result'){updateResult();}
+  if(t==='timeline'){renderTimeline();}
 }
 
 /* ── タイマー ── */
@@ -556,7 +588,7 @@ function perUsed(){
   (gv('memo')||'').split('\n').forEach(l=>{const m=l.match(/^\d+分\d{2}秒\u3000([1-5])P(?:$|\u3000|（)/);if(m)used[m[1]]=true;});
   return used;
 }
-function updatePerBtns(){const u=perUsed();for(let k=1;k<=5;k++){const b=g('per-'+k);if(b)b.disabled=!!u[k];}}
+function updatePerBtns(){const u=perUsed();for(let k=1;k<=5;k++){const b=g('per-'+k);if(b)b.disabled=!!u[k];}if(S.tab==='timeline')renderTimeline();}
 function addAct(name){
   const pm=/^([1-5])P$/.exec(name);
   if(pm&&perUsed()[pm[1]]){updatePerBtns();return;}
@@ -1043,6 +1075,59 @@ function promptOk(){
   const v=g('pr-inp').value.trim()||g('pr-inp').value;  // 空でも通す
   closeModal('modal-pr');
   if(prCb) prCb(v);   // closeModal後にコールバック
+}
+
+/* ── 時系列（メモの行から受講者の行動を並べる） ── */
+const TL_NAMES=['BLSチェック','IC','電話連絡','心電図確認','換気トラブル','吸引・異物除去','喉頭展開','静脈路確保','アドレナリン','気道確保（器具）','除細動','心拍再開','記録時間'];
+const TL_COLOR={'心電図確認':'red','除細動':'red','静脈路確保':'pur','アドレナリン':'pur','吸引・異物除去':'blu','喉頭展開':'blu','気道確保（器具）':'blu','換気トラブル':'blu','IC':'grn','電話連絡':'grn'};
+function tlParse(){
+  const rows=[],free=[];
+  (gv('memo')||'').split('\n').forEach((l,i)=>{
+    const line=l.trim();if(!line)return;
+    let m=line.match(/^(\d+)分(\d{2})秒　(.+)$/);
+    let sec,text;
+    if(m){sec=Number(m[1])*60+Number(m[2]);text=m[3];}
+    else if((m=line.match(/^記録時間: (\d+)分(\d{2})秒$/))){sec=Number(m[1])*60+Number(m[2]);text='記録時間';}
+    else{free.push(line);return;}
+    // 共同評価の行の終わりの（名前）を外す（ボタンの名前そのものは外さない）
+    if(TL_NAMES.indexOf(text)<0){const n=text.match(/^(.*)（[^（）]{1,20}）$/);if(n&&n[1])text=n[1];}
+    let gap='';const gm=text.match(/^(.*?)　前回から(\d+分\d{2}秒)$/);if(gm){text=gm[1];gap=gm[2];}
+    rows.push({sec,text,gap,i});
+  });
+  rows.sort((a,b)=>a.sec-b.sec||a.i-b.i);
+  return {rows,free};
+}
+function renderTimeline(){
+  const box=g('tl-body');if(!box)return;
+  const {rows,free}=tlParse();
+  const acts=rows.filter(r=>!/^[1-5]P$/.test(r.text));
+  const of=n=>acts.filter(r=>r.text===n);
+  const ecg=of('心電図確認');
+  let avg='—';
+  if(ecg.length>=2){const d=[];for(let i=1;i<ecg.length;i++)d.push(ecg[i].sec-ecg[i-1].sec);avg=fmtGap(Math.round(d.reduce((a,b)=>a+b,0)/d.length));}
+  const first=n=>{const r=of(n)[0];return r?fmt(r.sec):'—';};
+  const last=rows.length?fmt(rows[rows.length-1].sec):'—';
+  const sum=[
+    ['最後の記録',last,''],
+    ['心電図確認',ecg.length+'回','平均の間隔 '+avg],
+    ['除細動',of('除細動').length+'回',''],
+    ['アドレナリン',of('アドレナリン').length+'回','最初 '+first('アドレナリン')],
+    ['最初の静脈路確保',first('静脈路確保'),''],
+  ];
+  let h='<div id="tl-sum">'+sum.map(s=>`<div class="tl-s"><b>${esc(s[0])}</b><span>${esc(s[1])}</span>${s[2]?'<small>'+esc(s[2])+'</small>':''}</div>`).join('')+'</div>';
+  if(!rows.length){
+    h+='<div class="tl-empty">まだ記録がありません。<br>「想定票（入力）」の画面で、1P〜5Pや処置のボタンを押すと、ここに時刻の順で並びます。</div>';
+  }else{
+    h+='<table id="tl-tbl"><thead><tr><th>時刻</th><th>受講者の行動</th><th>前回から</th></tr></thead><tbody>';
+    rows.forEach(r=>{
+      if(/^[1-5]P$/.test(r.text)){h+=`<tr class="per"><td colspan="3">${esc(r.text)}　${esc(fmt(r.sec))}</td></tr>`;return;}
+      const c=TL_COLOR[r.text]||'gry';
+      h+=`<tr><td class="t">${esc(fmt(r.sec))}</td><td class="tl-${c}"><span class="tl-k"></span>${esc(r.text)}</td><td class="g">${esc(r.gap)}</td></tr>`;
+    });
+    h+='</tbody></table>';
+  }
+  if(free.length)h+='<div id="tl-free"><b>時刻のないメモ</b>\n'+esc(free.join('\n'))+'</div>';
+  box.innerHTML=h;
 }
 
 /* ── 共同評価（複数の指導者で○×を共有） ── */

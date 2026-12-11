@@ -134,6 +134,10 @@ button:active{opacity:0.7;}
 #act-undo{width:100%;padding:7px;background:#fff;border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:11px;font-weight:700;cursor:pointer;margin-bottom:12px;}
 #lap-btn{width:100%;padding:9px;background:#f1f5f9;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;margin-bottom:12px;}
 /* メモ */
+#memo-say{display:flex;gap:6px;margin-bottom:6px;}
+#say-inp{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:6px;padding:7px 8px;font-size:13px;}
+#say-btn{flex-shrink:0;padding:0 14px;border:none;border-radius:6px;background:#0d9488;color:#fff;font-size:12px;font-weight:800;cursor:pointer;}
+#memo[readonly]{background:#f8fafc;}
 #memo{width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:5px 7px;font-size:13px;font-family:monospace;line-height:1.6;resize:none;outline:none;height:82px;}
 #memo:focus{border-color:#3b82f6;}
 /* 右カラム */
@@ -290,7 +294,7 @@ svg{flex-shrink:0;}
           <div class="sep"><div class="sep-line"></div><span class="sep-txt">タイマー・メモ</span><div class="sep-line"></div></div>
           <div id="per-row"><button class="act-btn per-btn" onclick="addAct('1P')">1P</button><button class="act-btn per-btn" onclick="addAct('2P')">2P</button><button class="act-btn per-btn" onclick="addAct('3P')">3P</button><button class="act-btn per-btn" onclick="addAct('4P')">4P</button><button class="act-btn per-btn" onclick="addAct('5P')">5P</button></div>
           <div id="act-grid"><button class="act-btn" onclick="addAct('BLSチェック')">BLSチェック</button><div class="act-pair"><button class="act-btn" onclick="addAct('IC')">IC</button><button class="act-btn" onclick="addAct('電話連絡')">電話連絡</button></div><button class="act-btn" onclick="addAct('心電図確認')">心電図確認</button><button class="act-btn" onclick="addAct('換気トラブル')">換気トラブル</button><button class="act-btn" onclick="addAct('吸引・異物除去')">吸引・異物除去</button><button class="act-btn" onclick="addAct('喉頭展開')">喉頭展開</button><button class="act-btn" onclick="addAct('静脈路確保')">静脈路確保</button><button class="act-btn" onclick="addAct('アドレナリン')">アドレナリン</button><button class="act-btn" onclick="addAct('気道確保（器具）')">気道確保（器具）</button><button class="act-btn" onclick="addAct('除細動')">除細動</button><button class="act-btn" onclick="addAct('心拍再開')">心拍再開</button><button class="act-btn act-other" onclick="addActOther()">その他（入力）</button></div>
-          <button id="act-undo" onclick="undoAct()">↩ 1行取り消す（最後にボタンで入れた行）</button>
+          <button id="act-undo" onclick="undoAct()">↩ 1行取り消す（最後に自分が入れた行）</button>
           <div id="timer-box">
             <div id="timer-main">
               <div style="display:flex;align-items:center">
@@ -315,7 +319,7 @@ svg{flex-shrink:0;}
             </div>
           </div>
           <button id="lap-btn" onclick="addLap()"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>現在の経過時間をメモに追記</button>
-          <div class="fl"><div class="fl-lbl">フリーメモ・活動ログ</div><textarea id="memo" placeholder="タイマーの記録がここに反映されます..."></textarea></div>
+          <div class="fl"><div class="fl-lbl">フリーメモ・活動ログ</div><div id="memo-say"><input id="say-inp" type="text" maxlength="200" placeholder="ひと言メモ（送ると時刻つきで1行入ります）" onkeydown="if(event.key==='Enter')addSay()"><button id="say-btn" onclick="addSay()">送る</button></div><textarea id="memo" placeholder="タイマーの記録がここに反映されます..."></textarea></div>
           <div style="height:10px"></div>
         </div>
       </div>
@@ -528,12 +532,29 @@ function toggleTimer(){
 }
 function resetTimer(){clearInterval(timerInt);S.running=false;S.time=0;updateTimerDisp();const btn=g('timer-play'),svg=g('timer-icon-svg');btn.style.background='#16a34a';svg.innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>';}
 let actStack=[];
-function addAct(name){const m=g('memo');const line=fmt(S.time)+'\u3000'+name;m.value+=(m.value?'\n':'')+line;actStack.push(line);m.scrollTop=m.scrollHeight;}
-function addActOther(){showPrompt('何をしたか入力してください','',v=>{v=(v||'').trim();if(v)addAct(v);});}
-function undoAct(){const m=g('memo');const line=actStack[actStack.length-1];if(!line){showAlert('ボタンで入れた行がありません。');return;}
+// 押してから、同じボタンを次に押すまでの時間を残すボタン
+const ACT_INTERVAL=['心電図確認','電話連絡','静脈路確保'];
+function fmtGap(s){return Math.floor(s/60)+'分'+String(s%60).padStart(2,'0')+'秒';}
+// メモの下から、そのボタンで入れた最後の行の時刻（秒）を探す
+function prevActSec(name){
+  const lines=(gv('memo')||'').split('\n');
+  const re=new RegExp('^(\\d+)分(\\d{2})秒\u3000'+name+'(?:$|\u3000|（)');
+  for(let i=lines.length-1;i>=0;i--){const m=lines[i].match(re);if(m)return Number(m[1])*60+Number(m[2]);}
+  return null;
+}
+function memoLine(text,act){
+  let t=text;
+  if(act&&ACT_INTERVAL.indexOf(act)>=0){const p=prevActSec(act);if(p!=null&&S.time>=p)t+='\u3000前回から'+fmtGap(S.time-p);}
+  if(ROOM){roomLogAdd(S.time,t,act||'');return;}
+  const m=g('memo');const line=fmt(S.time)+'\u3000'+t;m.value+=(m.value?'\n':'')+line;actStack.push(line);m.scrollTop=m.scrollHeight;
+}
+function addAct(name){memoLine(name,name);}
+function addActOther(){showPrompt('何をしたか入力してください','',v=>{v=(v||'').trim();if(v)memoLine(v,'');});}
+function addSay(){const i=g('say-inp');const v=(i.value||'').replace(/[\r\n\t]/g,' ').trim();if(!v)return;memoLine(v,'');i.value='';}
+function undoAct(){if(ROOM){roomLogUndo();return;}const m=g('memo');const line=actStack[actStack.length-1];if(!line){showAlert('ボタンで入れた行がありません。');return;}
   const v=m.value;if(v===line){m.value='';}else if(v.endsWith('\n'+line)){m.value=v.slice(0,-(line.length+1));}else{actStack=[];showAlert('最後の行がボタンで入れた行ではないため、取り消せません。メモ欄で直接消してください。');return;}
   actStack.pop();}
-function addLap(){const m=g('memo');m.value+=(m.value?'\n':'')+'記録時間: '+fmt(S.time);}
+function addLap(){if(ROOM){roomLogAdd(S.time,'記録時間','');return;}const m=g('memo');m.value+=(m.value?'\n':'')+'記録時間: '+fmt(S.time);}
 
 /* ── メトロノーム ── */
 function playClick(){
@@ -1016,7 +1037,7 @@ const LS_ROOM='cpa_room';
 const ROOM_POLL_MS=3000;
 let ROOM=null;      // {code,name,since,hist:{項目ID:[{by,v}]},members:[],queue:[],alive,err,needJoin}
 let roomTimer=null,roomBusy=false;
-function roomSaveLS(){try{if(ROOM)localStorage.setItem(LS_ROOM,JSON.stringify({code:ROOM.code,name:ROOM.name,queue:ROOM.queue,at:ROOM.at}));else localStorage.removeItem(LS_ROOM);}catch{}}
+function roomSaveLS(){try{if(ROOM)localStorage.setItem(LS_ROOM,JSON.stringify({code:ROOM.code,name:ROOM.name,queue:ROOM.queue,lq:ROOM.lq,sent:ROOM.sent,at:ROOM.at}));else localStorage.removeItem(LS_ROOM);}catch{}}
 function roomErr(e){
   const m=String(e&&e.message||e);
   if(/unknown action/.test(m))return 'GASの更新が必要です（共同評価の処理がまだ入っていません）。「みんなの記録」のGASを貼り直してください。';
@@ -1034,7 +1055,7 @@ function roomOpen(){
     b.innerHTML=`<div class="rm-sec"><div class="rm-lbl">訓練番号（ほかの指導者に伝えてください）</div><div class="rm-big">${esc(ROOM.code)}</div>
       <div class="rm-note">あなたの名前：${esc(ROOM.name)}<br>参加している人：${esc(ROOM.members.join('・')||'—')}</div></div>
       <button class="rm-btn sub" onclick="roomLeave()">共同評価から抜ける</button>
-      <div class="rm-note">抜けても、ここまでの○×はこの端末に残ります。終わったら、始めた人が「保存」してください。</div>`;
+      <div class="rm-note">抜けても、ここまでの○×とメモはこの端末に残ります。終わったら、始めた人が「保存」してください。<br>共同評価中のメモは、ボタン・「ひと言メモ」で1行ずつ入れます（メモ欄を直接は書き換えられません）。</div>`;
   }else{
     let last='';try{last=localStorage.getItem(LS_RECORDER)||'';}catch{}
     b.innerHTML=`<div class="rm-sec"><div class="rm-lbl">あなたの名前（呼び名で十分です）</div><input class="rm-inp" id="rm-name" maxlength="20" value="${esc(last)}" placeholder="例：田中"></div>
@@ -1064,7 +1085,7 @@ async function roomStart(){
   try{
     const j=await shareCall({action:'room_create',name,data:{rec:getFormData(),cats:S.cats,name:curRecName}});
     const first=[];S.cats.forEach(c=>c.items.forEach(i=>{if(S.ev[i.id])first.push({item:i.id,v:S.ev[i.id]});}));
-    roomEnter(j.code,name,first);
+    roomEnter(j.code,name,first,false,gv('memo'));
     closeModal('modal-room');
     setTimeout(()=>showAlert('共同評価を始めました。\n訓練番号　'+j.code+'\nほかの指導者は「👥 共同評価」→「参加する」でこの番号を入れてください。'),50);
   }catch(e){bt.disabled=false;bt.textContent='始める';showAlert(roomErr(e));}
@@ -1078,7 +1099,7 @@ async function roomJoin(){
   try{
     const j=await shareCall({action:'room_join',code,name});
     roomApplyData(j.data);
-    roomEnter(code,name,[],true);
+    roomEnter(code,name,[],true,((j.data||{}).rec||{}).freeMemo||'');
     closeModal('modal-room');
     setTimeout(()=>showAlert('訓練番号 '+code+' に参加しました。\n○×は約3秒でほかの指導者とそろいます。'),50);
   }catch(e){bt.disabled=false;bt.textContent='参加する';showAlert(roomErr(e));}
@@ -1091,8 +1112,10 @@ function roomApplyData(d){
   S.ev={};
   if(S.editMode)toggleEdit();
 }
-function roomEnter(code,name,first,joined){
-  ROOM={code:String(code),name,since:0,hist:{},members:[],queue:(first||[]).slice(),alive:true,err:'',needJoin:false,at:Date.now()};
+function roomEnter(code,name,first,joined,base){
+  ROOM={code:String(code),name,since:0,hist:{},members:[],queue:(first||[]).slice(),alive:true,err:'',needJoin:false,at:Date.now(),
+    base:base||'',logs:[],removed:{},lq:[],sent:[]};
+  roomRenderMemo();
   roomSaveLS();
   renderChecklist();if(S.tab==='result')updateResult();
   roomStartTimer();
@@ -1102,11 +1125,11 @@ function roomStartTimer(){clearInterval(roomTimer);roomTimer=setInterval(roomTic
 function roomLeave(){
   showConfirm('共同評価から抜けますか？\nここまでの○×はこの端末に残ります。',()=>{
     clearInterval(roomTimer);roomTimer=null;
-    const left=ROOM&&ROOM.queue.length;
-    ROOM=null;roomSaveLS();
+    const left=ROOM&&(ROOM.queue.length+ROOM.lq.length);
+    ROOM=null;roomSaveLS();g('memo').readOnly=false;
     closeModal('modal-room');
     renderChecklist();roomBar();
-    if(left)setTimeout(()=>showAlert('送れていない○×が'+left+'件ありました。この端末には残っています。'),50);
+    if(left)setTimeout(()=>showAlert('送れていない○×・メモが'+left+'件ありました。この端末の画面には残っています。'),50);
   });
 }
 function roomQueue(item,v){
@@ -1124,9 +1147,9 @@ async function roomTick(){
     if(R.needJoin){
       const j=await shareCall({action:'room_join',code:R.code,name:R.name});
       if(ROOM!==R)return;
-      const memo=gv('memo');roomApplyData(j.data);if(memo)sv('memo',memo);
+      roomApplyData(j.data);R.base=((j.data||{}).rec||{}).freeMemo||'';R.logs=[];R.removed={};
       R.queue.forEach(q=>{S.ev[q.item]=q.v||undefined;});
-      R.needJoin=false;R.since=0;R.hist={};R.members=[];renderChecklist();
+      R.needJoin=false;R.since=0;R.hist={};R.members=[];renderChecklist();roomRenderMemo();
     }
     if(R.queue.length){
       const q=R.queue.slice(0,200);
@@ -1134,9 +1157,17 @@ async function roomTick(){
       if(ROOM!==R)return;
       R.queue.splice(0,q.length);roomSaveLS();
     }
+    if(R.lq.length){
+      // 送る分は先に「送った」へ移す（送っている間に取り消されても、取り違えないように）
+      const q=R.lq.splice(0,100);R.sent=R.sent.concat(q);
+      try{await shareCall({action:'room_log',code:R.code,name:R.name,ops:q});}
+      catch(e){if(ROOM===R){R.sent=R.sent.filter(x=>q.indexOf(x)<0);R.lq=q.concat(R.lq);}throw e;}
+      if(ROOM!==R)return;
+      roomSaveLS();
+    }
     const p=await shareCall({action:'room_poll',code:R.code,since:R.since});
     if(ROOM!==R)return;
-    if(p.reset){R.since=0;R.hist={};R.members=[];}
+    if(p.reset){R.since=0;R.hist={};R.members=[];R.logs=[];R.removed={};}
     else{roomApplyMarks(p.marks||[]);R.since=p.total;}
     R.alive=p.alive!==false;R.err='';
   }catch(e){
@@ -1146,14 +1177,23 @@ async function roomTick(){
 function roomApplyMarks(list){
   if(!list.length)return;
   const pend=new Set(ROOM.queue.map(q=>q.item));
-  let changed=false;
+  let changed=false,memoCh=false;
   list.forEach(m=>{
     if(m.by&&ROOM.members.indexOf(m.by)<0){ROOM.members.push(m.by);changed=true;}
     if(m.item==='__join__')return;
+    if(m.item==='__log__'){
+      try{const o=JSON.parse(m.v);if(o&&o.id&&!ROOM.logs.some(x=>x.id===o.id))ROOM.logs.push({id:String(o.id),sec:Number(o.sec)||0,text:String(o.text||''),act:String(o.act||''),by:m.by});}catch{}
+      memoCh=true;return;
+    }
+    if(m.item==='__unlog__'){ROOM.removed[m.v]=m.by;memoCh=true;return;}
     (ROOM.hist[m.item]=ROOM.hist[m.item]||[]).push({by:m.by,v:m.v});
     changed=true;
     if(!pend.has(m.item))S.ev[m.item]=m.v||undefined;
   });
+  if(memoCh){
+    ROOM.sent=ROOM.sent.filter(o=>o.op==='add'?!ROOM.logs.some(l=>l.id===o.id):!(o.id in ROOM.removed));
+    roomRenderMemo();
+  }
   if(changed){
     const body=g('cl-body'),top=body.scrollTop;
     const ae=document.activeElement;
@@ -1178,14 +1218,44 @@ function roomInfo(id){
   return null;
 }
 function roomByMap(){const o={};Object.keys(ROOM.hist).forEach(id=>{const i=roomInfo(id);if(i)o[id]=i.text;});return o;}
+function roomLogAdd(sec,text,act){
+  const id=(Date.now().toString(36)+Math.random().toString(36).slice(2,8)).slice(0,20);
+  ROOM.lq.push({op:'add',id,sec:Math.floor(sec)||0,text:String(text).slice(0,200),act});
+  roomSaveLS();roomRenderMemo();roomTick();
+}
+// 画面に出すメモの行（届いた行＋まだ届いていない自分の行）
+function roomMemoItems(){
+  const R=ROOM,seen=new Set(),arr=[];
+  R.logs.forEach(l=>{seen.add(l.id);arr.push(l);});
+  R.sent.concat(R.lq).forEach(o=>{if(o.op==='add'&&!seen.has(o.id)){seen.add(o.id);arr.push({id:o.id,sec:o.sec,text:o.text,act:o.act,by:R.name});}});
+  const del=new Set(R.sent.concat(R.lq).filter(o=>o.op==='del').map(o=>o.id));
+  return arr.filter(l=>!del.has(l.id)&&R.removed[l.id]!==l.by);
+}
+function roomRenderMemo(){
+  if(!ROOM)return;
+  const m=g('memo');
+  const bottom=m.scrollTop+m.clientHeight>=m.scrollHeight-4;
+  const lines=roomMemoItems().map(l=>fmt(l.sec)+'　'+l.text+'（'+l.by+'）');
+  m.value=(ROOM.base?[ROOM.base]:[]).concat(lines).join('\n');
+  m.readOnly=true;
+  if(bottom)m.scrollTop=m.scrollHeight;
+}
+function roomLogUndo(){
+  const mine=roomMemoItems().filter(l=>l.by===ROOM.name);
+  const last=mine[mine.length-1];
+  if(!last){showAlert('あなたが入れた行がありません。');return;}
+  const i=ROOM.lq.findIndex(o=>o.op==='add'&&o.id===last.id);
+  if(i>=0)ROOM.lq.splice(i,1);else ROOM.lq.push({op:'del',id:last.id});
+  roomSaveLS();roomRenderMemo();roomTick();
+}
 function roomBar(){
   const b=g('room-bar');
   if(!ROOM){b.classList.add('ht');b.innerHTML='';return;}
   let st='',ng=false;
   if(!ROOM.alive){st='この訓練は終わっています（24時間を過ぎたか、番号がありません）';ng=true;}
-  else if(!navigator.onLine){st='電波がありません'+(ROOM.queue.length?'（未送信 '+ROOM.queue.length+'件）':'');ng=true;}
+  else if(!navigator.onLine){st='電波がありません'+((ROOM.queue.length+ROOM.lq.length)?'（未送信 '+(ROOM.queue.length+ROOM.lq.length)+'件）':'');ng=true;}
   else if(ROOM.err){st=ROOM.err;ng=true;}
-  else if(ROOM.queue.length){st='送っています…';}
+  else if(ROOM.queue.length||ROOM.lq.length){st='送っています…';}
   else st='そろっています';
   b.innerHTML=`<span>👥 共同評価中</span><span class="rb-code">${esc(ROOM.code)}</span><span>${esc(ROOM.members.length)}人（${esc(ROOM.members.join('・'))}）</span><span class="rb-st${ng?' ng':''}">${esc(st)}</span><button onclick="roomOpen()">番号を見る・抜ける</button>`;
   b.classList.remove('ht');
@@ -1195,7 +1265,8 @@ function roomRestore(){
   let o=null;try{o=JSON.parse(localStorage.getItem(LS_ROOM)||'null');}catch{}
   if(!o||!o.code||!o.name)return;
   if(Date.now()-(o.at||0)>24*3600000){try{localStorage.removeItem(LS_ROOM);}catch{}return;}
-  ROOM={code:String(o.code),name:o.name,since:0,hist:{},members:[],queue:Array.isArray(o.queue)?o.queue:[],alive:true,err:'',needJoin:true,at:o.at};
+  ROOM={code:String(o.code),name:o.name,since:0,hist:{},members:[],queue:Array.isArray(o.queue)?o.queue:[],alive:true,err:'',needJoin:true,at:o.at,
+    base:'',logs:[],removed:{},lq:Array.isArray(o.lq)?o.lq:[],sent:Array.isArray(o.sent)?o.sent:[]};
   roomBar();roomStartTimer();roomTick();
 }
 

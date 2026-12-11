@@ -317,7 +317,7 @@ svg{flex-shrink:0;}
         <div id="bot-scroll">
           <div class="sep"><div class="sep-line"></div><span class="sep-txt">タイマー・メモ</span><div class="sep-line"></div></div>
           <div id="per-row"><button class="act-btn per-btn" id="per-1" onclick="addAct('1P')">1P</button><button class="act-btn per-btn" id="per-2" onclick="addAct('2P')">2P</button><button class="act-btn per-btn" id="per-3" onclick="addAct('3P')">3P</button><button class="act-btn per-btn" id="per-4" onclick="addAct('4P')">4P</button><button class="act-btn per-btn" id="per-5" onclick="addAct('5P')">5P</button></div>
-          <div id="act-grid"><button class="act-btn" onclick="addAct('BLSチェック')">BLSチェック</button><div class="act-pair"><button class="act-btn" onclick="addAct('IC')">IC</button><button class="act-btn" onclick="addAct('電話連絡')">電話連絡</button></div><button class="act-btn" onclick="addAct('心電図確認')">心電図確認</button><button class="act-btn" onclick="addAct('換気トラブル')">換気トラブル</button><button class="act-btn" onclick="addAct('吸引・異物除去')">吸引・異物除去</button><button class="act-btn" onclick="addAct('喉頭展開')">喉頭展開</button><button class="act-btn" onclick="addAct('静脈路確保')">静脈路確保</button><button class="act-btn" onclick="addAct('アドレナリン')">アドレナリン</button><button class="act-btn" onclick="addAct('気道確保（器具）')">気道確保（器具）</button><button class="act-btn" onclick="addAct('除細動')">除細動</button><button class="act-btn" onclick="addAct('心拍再開')">心拍再開</button><button class="act-btn act-other" onclick="addActOther()">その他（入力）</button></div>
+          <div id="act-grid"><button class="act-btn" onclick="addAct('BLSチェック')">BLSチェック</button><div class="act-pair"><button class="act-btn" onclick="addAct('IC')">IC</button><button class="act-btn" onclick="addAct('電話連絡')">電話連絡</button></div><button class="act-btn" onclick="addAct('心電図確認')">心電図確認</button><button class="act-btn" onclick="addAct('換気トラブル')">換気トラブル</button><button class="act-btn" onclick="addAct('吸引・異物除去')">吸引・異物除去</button><button class="act-btn" onclick="addAct('喉頭展開')">喉頭展開</button><button class="act-btn" id="iv-btn" onclick="addAct('静脈路確保')">静脈路確保（開始）</button><button class="act-btn" onclick="addAct('アドレナリン')">アドレナリン</button><button class="act-btn" onclick="addAct('気道確保（器具）')">気道確保（器具）</button><button class="act-btn" onclick="addAct('除細動')">除細動</button><button class="act-btn" onclick="addAct('心拍再開')">心拍再開</button><button class="act-btn act-other" onclick="addActOther()">その他（入力）</button></div>
           <button id="act-undo" onclick="undoAct()">↩ 1行取り消す（最後に自分が入れた行）</button>
           <div id="timer-box">
             <div id="timer-main">
@@ -567,7 +567,7 @@ function toggleTimer(){
 function resetTimer(){clearInterval(timerInt);S.running=false;S.time=0;updateTimerDisp();const btn=g('timer-play'),svg=g('timer-icon-svg');btn.style.background='#16a34a';svg.innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>';}
 let actStack=[];
 // 押してから、同じボタンを次に押すまでの時間を残すボタン
-const ACT_INTERVAL=['心電図確認','電話連絡','静脈路確保'];
+const ACT_INTERVAL=['心電図確認','電話連絡'];
 function fmtGap(s){return Math.floor(s/60)+'分'+String(s%60).padStart(2,'0')+'秒';}
 // メモの下から、そのボタンで入れた最後の行の時刻（秒）を探す
 function prevActSec(name){
@@ -588,8 +588,21 @@ function perUsed(){
   (gv('memo')||'').split('\n').forEach(l=>{const m=l.match(/^\d+分\d{2}秒\u3000([1-5])P(?:$|\u3000|（)/);if(m)used[m[1]]=true;});
   return used;
 }
-function updatePerBtns(){const u=perUsed();for(let k=1;k<=5;k++){const b=g('per-'+k);if(b)b.disabled=!!u[k];}if(S.tab==='timeline')renderTimeline();}
+function updatePerBtns(){const u=perUsed();for(let k=1;k<=5;k++){const b=g('per-'+k);if(b)b.disabled=!!u[k];}updateIvBtn();if(S.tab==='timeline')renderTimeline();}
+// 静脈路確保：メモの最後の「静脈路確保 開始／終了」の行から、今が開始か終了かを決める
+function ivState(){
+  let open=null;
+  (gv('memo')||'').split('\n').forEach(l=>{const m=l.match(/^(\d+)分(\d{2})秒\u3000静脈路確保 (開始|終了)/);if(m)open=m[3]==='開始'?Number(m[1])*60+Number(m[2]):null;});
+  return open;
+}
+function updateIvBtn(){const b=g('iv-btn');if(b)b.textContent=ivState()!=null?'静脈路確保（終了）':'静脈路確保（開始）';}
 function addAct(name){
+  if(name==='静脈路確保'){
+    const st=ivState();
+    if(st==null)memoLine('静脈路確保 開始','');
+    else memoLine('静脈路確保 終了'+(S.time>=st?'\u3000経過'+fmtGap(S.time-st):''),'');
+    updatePerBtns();return;
+  }
   const pm=/^([1-5])P$/.exec(name);
   if(pm&&perUsed()[pm[1]]){updatePerBtns();return;}
   memoLine(name,name);updatePerBtns();
@@ -1092,6 +1105,7 @@ function tlParse(){
     // 共同評価の行の終わりの（名前）を外す（ボタンの名前そのものは外さない）
     if(TL_NAMES.indexOf(text)<0){const n=text.match(/^(.*)（[^（）]{1,20}）$/);if(n&&n[1])text=n[1];}
     let gap='';const gm=text.match(/^(.*?)　前回から(\d+分\d{2}秒)$/);if(gm){text=gm[1];gap=gm[2];}
+    const ge=text.match(/^(.*?)　経過(\d+分\d{2}秒)$/);if(ge){text=ge[1];gap='経過 '+ge[2];}
     rows.push({sec,text,gap,i});
   });
   rows.sort((a,b)=>a.sec-b.sec||a.i-b.i);
@@ -1105,23 +1119,26 @@ function renderTimeline(){
   const ecg=of('心電図確認');
   let avg='—';
   if(ecg.length>=2){const d=[];for(let i=1;i<ecg.length;i++)d.push(ecg[i].sec-ecg[i-1].sec);avg=fmtGap(Math.round(d.reduce((a,b)=>a+b,0)/d.length));}
-  const first=n=>{const r=of(n)[0];return r?fmt(r.sec):'—';};
   const last=rows.length?fmt(rows[rows.length-1].sec):'—';
+  // 静脈路確保：最後の開始と、そのあとの終了
+  let ivS=null,ivE=null;
+  acts.forEach(r=>{if(r.text==='静脈路確保 開始'){ivS=r;ivE=null;}else if(r.text==='静脈路確保 終了'&&ivS&&!ivE&&r.sec>=ivS.sec)ivE=r;});
+  const ivCnt=acts.filter(r=>r.text==='静脈路確保 開始').length;
   const sum=[
     ['最後の記録',last,''],
     ['心電図確認',ecg.length+'回','平均の間隔 '+avg],
-    ['除細動',of('除細動').length+'回',''],
-    ['アドレナリン',of('アドレナリン').length+'回','最初 '+first('アドレナリン')],
-    ['最初の静脈路確保',first('静脈路確保'),''],
+    ['静脈路確保 開始',ivS?fmt(ivS.sec):'—',ivCnt>1?ivCnt+'回目':''],
+    ['静脈路確保 終了',ivE?fmt(ivE.sec):(ivS?'実施中':'—'),''],
+    ['静脈路確保 経過',ivS&&ivE?fmtGap(ivE.sec-ivS.sec):'—',''],
   ];
   let h='<div id="tl-sum">'+sum.map(s=>`<div class="tl-s"><b>${esc(s[0])}</b><span>${esc(s[1])}</span>${s[2]?'<small>'+esc(s[2])+'</small>':''}</div>`).join('')+'</div>';
   if(!rows.length){
     h+='<div class="tl-empty">まだ記録がありません。<br>「想定票（入力）」の画面で、1P〜5Pや処置のボタンを押すと、ここに時刻の順で並びます。</div>';
   }else{
-    h+='<table id="tl-tbl"><thead><tr><th>時刻</th><th>受講者の行動</th><th>前回から</th></tr></thead><tbody>';
+    h+='<table id="tl-tbl"><thead><tr><th>時刻</th><th>受講者の行動</th><th>前回から・経過</th></tr></thead><tbody>';
     rows.forEach(r=>{
       if(/^[1-5]P$/.test(r.text)){h+=`<tr class="per"><td colspan="3">${esc(r.text)}　${esc(fmt(r.sec))}</td></tr>`;return;}
-      const c=TL_COLOR[r.text]||'gry';
+      const c=TL_COLOR[r.text]||(/^静脈路確保/.test(r.text)?'pur':'gry');
       h+=`<tr><td class="t">${esc(fmt(r.sec))}</td><td class="tl-${c}"><span class="tl-k"></span>${esc(r.text)}</td><td class="g">${esc(r.gap)}</td></tr>`;
     });
     h+='</tbody></table>';
